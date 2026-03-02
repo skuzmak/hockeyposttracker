@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRTB Posts Tracker</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0; 
+            padding: 20px; 
+            background: #1a1a2e;
+            color: #eee;
+        }
+        h1 { color: #fff; margin-bottom: 10px; }
+        .controls { 
+            margin-bottom: 20px; 
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        button {
+            padding: 10px 20px;
+            background: #4a90d9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover { background: #357abd; }
+        .stats { 
+            color: #888; 
+            font-size: 14px;
+            margin-left: auto;
+        }
+        .loading { color: #f39c12; }
+        .error { color: #e74c3c; }
+        
+        .refresh-rate {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #666;
+            font-size: 13px;
+        }
+        .refresh-rate select {
+            padding: 6px;
+            background: #16213e;
+            color: #eee;
+            border: 1px solid #2a3a5e;
+            border-radius: 4px;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #16213e;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #2a3a5e;
+        }
+        th {
+            background: #0f3460;
+            color: #fff;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            cursor: pointer;
+            user-select: none;
+        }
+        th:hover { background: #1a4a7a; }
+        tr:hover { background: #1f2f4f; }
+        
+        .content-cell {
+            max-width: 500px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .content-cell:hover {
+            white-space: normal;
+            word-break: break-word;
+        }
+        
+        .ip-cell { 
+            font-family: monospace;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .geo-cell {
+            font-size: 11px;
+            color: #888;
+            max-width: 250px;
+        }
+        
+        .reply-badge {
+            background: #e67e22;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            margin-left: 8px;
+        }
+        
+        .filter-input {
+            padding: 8px 12px;
+            border: 1px solid #2a3a5e;
+            border-radius: 4px;
+            background: #16213e;
+            color: #eee;
+            font-size: 14px;
+            width: 250px;
+        }
+        
+        tr.hidden { display: none; }
+        
+        .last-updated {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        .ip-summary {
+            background: #16213e;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .ip-summary h3 {
+            margin: 0 0 10px 0;
+            color: #fff;
+        }
+        .ip-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .ip-badge {
+            background: #0f3460;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .ip-badge .count {
+            background: #4a90d9;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+        }
+        
+        .auto-refresh { display: none; }
+        .auto-refresh.active { display: inline-flex; }
+        
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-overlay.active { display: flex; }
+        
+        .modal {
+            background: #16213e;
+            border-radius: 8px;
+            padding: 20px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal h3 {
+            margin: 0 0 15px 0;
+            color: #fff;
+        }
+        .modal-close {
+            float: right;
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 0;
+        }
+        .modal-close:hover { color: #fff; }
+        .modal-meta {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #2a3a5e;
+        }
+        .modal-content {
+            color: #ddd;
+            line-height: 1.6;
+        }
+        
+        .clickable-reply {
+            cursor: pointer;
+            color: #4a90d9;
+        }
+        .clickable-reply:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <h1>TRTB Posts Tracker</h1>
+    <div class="controls">
+        <button onclick="fetchData()">Refresh Now</button>
+        <div class="refresh-rate">
+            <span>Auto-refresh:</span>
+            <select id="refreshRate" onchange="setAutoRefresh()">
+                <option value="0">Off</option>
+                <option value="30">30 seconds</option>
+                <option value="60" selected>60 seconds</option>
+                <option value="120">2 minutes</option>
+                <option value="300">5 minutes</option>
+            </select>
+        </div>
+        <input type="text" class="filter-input" id="filterInput" placeholder="Filter by IP or content..." onkeyup="filterTable()">
+        <span class="stats" id="stats">Loading...</span>
+    </div>
+    <div class="last-updated" id="lastUpdated"></div>
+    
+    <div class="ip-summary" id="ipSummary" style="display:none">
+        <h3>Top Posters by IP</h3>
+        <div class="ip-list" id="ipList"></div>
+    </div>
+    
+    <table>
+        <thead>
+            <tr>
+                <th onclick="sortTable('date')">Date ↕</th>
+                <th onclick="sortTable('ip')">IP Address ↕</th>
+                <th>Location</th>
+                <th>Content</th>
+            </tr>
+        </thead>
+        <tbody id="postsTable">
+        </tbody>
+    </table>
+
+    <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+        <div class="modal" onclick="event.stopPropagation()">
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+            <h3>Original Post</h3>
+            <div class="modal-meta" id="modalMeta"></div>
+            <div class="modal-content" id="modalContent"></div>
+        </div>
+    </div>
+
+    <script>
+        let posts = [];
+        let filteredPosts = [];
+        let isLoading = false;
+        let autoRefreshInterval = null;
+        let sortColumn = 'date';
+        let sortAsc = false;
+
+        async function fetchData() {
+            if (isLoading) return;
+            isLoading = true;
+            
+            document.getElementById('stats').innerHTML = '<span class="loading">Loading...</span>';
+            
+            try {
+                const response = await fetch('/api/posts');
+                const data = await response.json();
+                
+                if (data.error) throw new Error(data.error);
+                
+                posts = data.posts;
+                filteredPosts = [...posts];
+                
+                renderTable();
+                renderIPSummary();
+                
+                document.getElementById('stats').textContent = 
+                    `${data.stats.total} posts | ${data.stats.uniqueIPs} unique IPs`;
+                document.getElementById('lastUpdated').textContent = 
+                    `Last updated: ${new Date().toLocaleString()}`;
+                
+            } catch (e) {
+                document.getElementById('stats').innerHTML = `<span class="error">Error: ${e.message}</span>`;
+            }
+            
+            isLoading = false;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text || '';
+            return div.innerHTML;
+        }
+
+        function formatContent(content) {
+            return escapeHtml(content.replace(/<div>/g, ' ').replace(/<\/div>/g, ' ').replace(/<br>/g, ' '));
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('postsTable');
+            tbody.innerHTML = '';
+            
+            for (const post of filteredPosts) {
+                const tr = document.createElement('tr');
+                const date = post.created_at ? post.created_at.replace('T', ' ').substring(0, 19) : 'N/A';
+                const ip = post.ip_address || 'N/A';
+                const geo = post.geo || 'Unknown';
+                const isReply = post.isReply;
+                
+                tr.dataset.ip = ip.toLowerCase();
+                tr.dataset.content = (post.content || '').toLowerCase();
+                
+                const replyBadge = isReply ? `<span class="reply-badge clickable-reply" onclick="showParentPost(${filteredPosts.indexOf(post)})">Reply</span>` : '';
+                
+                tr.innerHTML = `
+                    <td>${date}</td>
+                    <td class="ip-cell">${ip}</td>
+                    <td class="geo-cell">${geo}</td>
+                    <td class="content-cell">${formatContent(post.content)}${replyBadge}</td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+
+        function renderIPSummary() {
+            const ipCounts = {};
+            for (const post of posts) {
+                const ip = post.ip_address;
+                if (ip) {
+                    ipCounts[ip] = (ipCounts[ip] || 0) + 1;
+                }
+            }
+            
+            const sorted = Object.entries(ipCounts)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 15);
+            
+            if (sorted.length > 1) {
+                document.getElementById('ipSummary').style.display = 'block';
+                const container = document.getElementById('ipList');
+                container.innerHTML = '';
+                
+                for (const [ip, count] of sorted) {
+                    const geo = posts.find(p => p.ip_address === ip)?.geo || 'Unknown';
+                    const badge = document.createElement('div');
+                    badge.className = 'ip-badge';
+                    badge.innerHTML = `
+                        <span>${ip}</span>
+                        <span class="count">${count}</span>
+                    `;
+                    badge.title = geo;
+                    badge.style.cursor = 'pointer';
+                    badge.onclick = () => {
+                        document.getElementById('filterInput').value = ip;
+                        filterTable();
+                    };
+                    container.appendChild(badge);
+                }
+            }
+        }
+
+        function filterTable() {
+            const filter = document.getElementById('filterInput').value.toLowerCase();
+            
+            filteredPosts = posts.filter(post => {
+                const ip = (post.ip_address || '').toLowerCase();
+                const content = (post.content || '').toLowerCase();
+                const geo = (post.geo || '').toLowerCase();
+                return filter === '' || ip.includes(filter) || content.includes(filter) || geo.includes(filter);
+            });
+            
+            sortPosts();
+            renderTable();
+        }
+
+        function sortTable(column) {
+            if (sortColumn === column) {
+                sortAsc = !sortAsc;
+            } else {
+                sortColumn = column;
+                sortAsc = true;
+            }
+            sortPosts();
+            renderTable();
+        }
+
+        function sortPosts() {
+            filteredPosts.sort((a, b) => {
+                let valA, valB;
+                switch (sortColumn) {
+                    case 'date':
+                        valA = new Date(a.created_at);
+                        valB = new Date(b.created_at);
+                        break;
+                    case 'ip':
+                        valA = a.ip_address || '';
+                        valB = b.ip_address || '';
+                        break;
+                    default:
+                        return 0;
+                }
+                if (valA < valB) return sortAsc ? -1 : 1;
+                if (valA > valB) return sortAsc ? 1 : -1;
+                return 0;
+            });
+        }
+
+        function setAutoRefresh() {
+            const rate = parseInt(document.getElementById('refreshRate').value);
+            
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+                autoRefreshInterval = null;
+            }
+            
+            if (rate > 0) {
+                autoRefreshInterval = setInterval(fetchData, rate * 1000);
+            }
+        }
+
+        // Initial load
+        fetchData();
+        
+        function showParentPost(index) {
+            const post = filteredPosts[index];
+            if (!post || !post.parentPost) return;
+            
+            const parent = post.parentPost;
+            const date = parent.created_at ? parent.created_at.replace('T', ' ').substring(0, 19) : 'N/A';
+            
+            document.getElementById('modalMeta').innerHTML = `
+                <strong>IP:</strong> ${parent.ip_address || 'N/A'} | 
+                <strong>Location:</strong> ${parent.geo || 'Unknown'}<br>
+                <strong>Date:</strong> ${date}
+            `;
+            document.getElementById('modalContent').innerHTML = formatContent(parent.content);
+            document.getElementById('modalOverlay').classList.add('active');
+        }
+        
+        function closeModal(event) {
+            if (!event || event.target === document.getElementById('modalOverlay')) {
+                document.getElementById('modalOverlay').classList.remove('active');
+            }
+        }
+        
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeModal();
+        });
+    </script>
+</body>
+</html>
